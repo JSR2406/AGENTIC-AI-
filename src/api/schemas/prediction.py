@@ -89,3 +89,50 @@ class MonitoringStatus(BaseModel):
     next_check: datetime = Field(..., description="Next scheduled check")
     total_checks: int = Field(..., ge=0, description="Total checks performed")
     alerts_generated: int = Field(..., ge=0, description="Alerts generated")
+
+
+# The served research route accepts only this schema, not legacy PatientRecord.
+# A caller-declared synthetic source is NOT a proof of anonymization.
+from datetime import date
+from typing import Literal
+from pydantic import ConfigDict, model_validator
+
+class SyntheticObservation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    day: date
+    count: int = Field(ge=0,le=1_000_000,strict=True)
+
+class SyntheticAnalysisRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source: Literal["synthetic_fixture"]
+    start_date: date
+    end_date: date
+    observations: List[SyntheticObservation] = Field(max_length=366)
+
+    @model_validator(mode="after")
+    def validate_window(self):
+        if self.end_date < self.start_date or (self.end_date-self.start_date).days > 365:
+            raise ValueError("Invalid research window")
+        days=[value.day for value in self.observations]
+        if len(set(days))!=len(days) or any(day<self.start_date or day>self.end_date for day in days):
+            raise ValueError("Duplicate or out-of-window observation")
+        return self
+
+class SyntheticAnalysisResponse(BaseModel):
+    analysis_id: str
+    status: Literal["descriptive_only","insufficient_data"]
+    research_only: Literal[True] = True
+    source: Literal["caller_declared_synthetic_fixture"] = "caller_declared_synthetic_fixture"
+    observation_days: int
+    expected_days: int
+    observed_total: Optional[int]
+    missing_days: int
+    risk_score: None = None
+    outbreak_probability: None = None
+    predicted_peak_date: None = None
+    confidence_score: None = None
+    affected_locations: List[str] = Field(default_factory=list)
+    symptom_patterns: List[str] = Field(default_factory=list)
+    recommended_actions: List[str] = Field(default_factory=list)
+    analysis_timestamp: datetime
+    notice: str

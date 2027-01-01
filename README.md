@@ -20,11 +20,12 @@ A Python research codebase for experimenting with agent-based epidemic monitorin
 ```bash
 python -m venv .venv
 # Activate the virtual environment for your shell.
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-research.txt
+# Generate and set EPISPY_RESEARCH_KEY outside source control (minimum 32 chars).
 python run_api.py
 ```
 
-The launcher points Uvicorn at `src.api.main:app` on port 8000. Review [`.env.example`](.env.example) and [API documentation](docs/API.md) before enabling any external integrations.
+The launcher points Uvicorn at `src.api.main:app` on loopback port 8000. Only a synthetic aggregate research preview is served. Use private reviewer Bearer access configured outside source control; no patient data, actual predictions, live feeds or operational controls. See [research boundary](docs/RESEARCH_BOUNDARY.md).
 
 ## Scope and limitations
 

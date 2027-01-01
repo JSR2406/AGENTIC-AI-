@@ -20,6 +20,7 @@ if __name__ == "__main__":
         "src.api.main:app",
         host="127.0.0.1",
         port=8000,
-        reload=True,
+        reload=False,
+        access_log=False,
         log_level="info"
     )

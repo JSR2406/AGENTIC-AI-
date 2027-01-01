@@ -1,65 +1,44 @@
-"""
-Main entry point for the FastAPI application.
-Initializes the application, loads configuration, and includes routers.
-"""
-from fastapi import FastAPI
-from contextlib import asynccontextmanager
-from datetime import datetime
+"""Private synthetic-data research API; no model or database calls at startup."""
+import logging
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
-# FIX 2: Using standard relative imports from the current module (src/api/)
-from ..utils.config import settings
-from ..utils.logger import api_logger
-from ..utils.app_state import app_state, AppState 
-
-# Import routers (within src/api/routes)
 from .routes import health, prediction, alerts, data_ingestion
-
-# --- Application Startup/Shutdown Handlers ---
-# ... (rest of the code remains the same as before)
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    """
-    Startup and Shutdown event handler. Initializes external connections and 
-    services required by the application.
-    """
-    api_logger.info("Application starting up...")
-    
-    # 1. Initialize App State
-    app_state.startup_time = datetime.now()
-    
-    # 2. Initialize Database Connections (PLACEHOLDERS)
-    api_logger.info(f"Connecting to database: {settings.database_url}")
-    api_logger.info(f"Connecting to Redis: {settings.redis_url}")
-    
-    # 3. Initialize Models (PLACEHOLDERS)
-    api_logger.info("Initializing prediction models...")
-    
-    # Yield control to the application to handle requests
-    yield
-    
-    # --- Shutdown ---
-    api_logger.info("Application shutting down...")
-
-# --- FastAPI Initialization ---
+from .middleware.auth import ResearchPrivateGate
+from .middleware.rate_limiting import ResearchBodyLimit, ResearchRateLimit
 
 app = FastAPI(
-    title="EpiSPY Agentic AI System",
-    description="Epidemic prediction and risk assessment using anonymous patient data and LLM reasoning.",
-    version=getattr(settings, 'version', "0.1.0"), 
-    lifespan=lifespan,
-    debug=settings.debug
+    title="EpiSPY Synthetic Research Preview",
+    description="Synthetic aggregated observations only. No medical, public-health or operational advice.",
+    version="0.2.0",
+    debug=False,
 )
 
-# --- Include Routers ---
-app.include_router(health.router, prefix="/api/v1", tags=["Health"])
-app.include_router(prediction.router, prefix="/api/v1/prediction", tags=["Prediction"])
-app.include_router(alerts.router, prefix="/api/v1/alerts", tags=["Alerts"])
-app.include_router(data_ingestion.router, prefix="/api/v1/data", tags=["Data Ingestion"])
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request: Request, exc: RequestValidationError):
+    # Never echo supplied records, untrusted text, location, credentials or input fragments.
+    return JSONResponse({"detail":"Invalid synthetic research request."},status_code=422,
+                        headers={"Cache-Control":"no-store"})
 
-# --- Helper function for state access (used for Dependency Injection) ---
-def get_app_state() -> AppState:
-    """
-    Returns the global application state object.
-    Used for Dependency Injection in route functions.
-    """
-    return app_state
+@app.exception_handler(Exception)
+async def internal_error(request: Request, exc: Exception):
+    logging.getLogger(__name__).error("Research request failed")
+    return JSONResponse({"detail":"Research request failed."},status_code=500,
+                        headers={"Cache-Control":"no-store"})
+
+@app.middleware("http")
+async def no_store(request: Request, call_next):
+    response=await call_next(request)
+    response.headers["Cache-Control"]="no-store"
+    response.headers["X-Content-Type-Options"]="nosniff"
+    return response
+
+# Outermost authentication, then quota, then bounded body parsing.
+app.add_middleware(ResearchBodyLimit)
+app.add_middleware(ResearchRateLimit)
+app.add_middleware(ResearchPrivateGate)
+app.include_router(health.router,prefix="/api/v1",tags=["Health"])
+app.include_router(prediction.router,prefix="/api/v1/prediction",tags=["Synthetic research"])
+app.include_router(alerts.router,prefix="/api/v1/alerts",tags=["Disabled operational controls"])
+app.include_router(data_ingestion.router,prefix="/api/v1/data",tags=["Data ingestion"])
